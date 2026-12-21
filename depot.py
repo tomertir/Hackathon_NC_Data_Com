@@ -16,7 +16,7 @@ import protocol
 import ui
 from overseer_client import OverseerClient, OverseerError
 
-DEFAULT_DEPOT_NAME = "TheLastBytes"
+DEFAULT_DEPOT_NAME = "TheHungerPackets"
 DEFAULT_TCP_PORT = 0                  # 0 = the OS picks a free port; it travels in the offer
 DEFAULT_OVERSEER_URL = "http://172.30.0.1:8000"
 BROADCAST_ADDRESS = "<broadcast>"     # Python's name for 255.255.255.255

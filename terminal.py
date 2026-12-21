@@ -1,16 +1,5 @@
 #!/usr/bin/env python3
-"""
-terminal.py - The citizen's Terminal (client).
 
-State machine:
-    STARTUP  -> ask for a citizen name and a petition
-    LOOKING  -> listen for a Depot offer on UDP port 13137
-    WAITING  -> connect over TCP, send the petition, wait for the verdict
-After a verdict we go back to STARTUP; after a failure we go back to LOOKING
-with the same petition. Ctrl+C quits and shows the statistics.
-
-Usage:  python3 terminal.py [--name NAME] [--petition TEXT]
-"""
 
 import argparse
 import enum
@@ -22,9 +11,7 @@ from dataclasses import dataclass
 import protocol
 import ui
 
-# =========================================================================== #
-# Configuration                                                               #
-# =========================================================================== #
+# Configuration  #
 OFFER_RECV_BUFFER = 2048
 LISTEN_TICK_SEC = 1.0              # recvfrom() timeout, so we can show progress
 LISTEN_STATUS_EVERY_SEC = 5.0
@@ -35,9 +22,7 @@ VERDICT_SUSPENSE_SEC = 1.5
 HISTORY_PREVIEW_CHARS = 45
 
 
-# =========================================================================== #
-# Network layer - no printing here, only return values and exceptions         #
-# =========================================================================== #
+# Network layer #
 @dataclass(frozen=True)
 class Offer:
     ip: str
@@ -119,9 +104,7 @@ def request_verdict(offer: Offer, citizen: str, petition: str) -> Verdict:
     return Verdict(result, rival, rationale, time.monotonic() - started)
 
 
-# =========================================================================== #
-# Application layer - statistics, petition composer, state machine, UI        #
-# =========================================================================== #
+# Application layer  #
 class State(enum.Enum):
     STARTUP = "startup"
     LOOKING = "looking for a Depot"
@@ -226,7 +209,7 @@ class TerminalApp:
         self.petition = None
         self.offer = None
 
-    # ---- STARTUP ----------------------------------------------------------- #
+    #  STARTUP  #
     def _startup(self) -> None:
         name, self._preset_citizen = self._preset_citizen, None
         while not name:
@@ -238,7 +221,7 @@ class TerminalApp:
         self.petition = self.composer.compose(self._preset_petition)
         self._preset_petition = None
 
-    # ---- LOOKING ----------------------------------------------------------- #
+    #  LOOKING  #
     def _look_for_depot(self) -> None:
         ui.info("Terminal started, listening for offers...")
         next_report = LISTEN_STATUS_EVERY_SEC
@@ -252,7 +235,7 @@ class TerminalApp:
         self.offer = self.finder.wait_for_offer(on_tick)
         ui.success(f"Received offer from Depot {self.offer.depot_name} at {self.offer.ip}")
 
-    # ---- WAITING ----------------------------------------------------------- #
+    #  WAITING  #
     def _wait_for_verdict(self) -> bool:
         """Return True when a verdict arrived, False when something failed."""
         name, (ip, port) = self.offer.depot_name, self.offer.address
@@ -277,7 +260,7 @@ class TerminalApp:
         ui.box("YOUR STATISTICS", self.stats.summary_lines(), ui.BLUE)
         return True
 
-    # ---- the state machine ------------------------------------------------- #
+    #  the state machine  #
     def run(self) -> None:
         ui.banner("CITIZEN TERMINAL")
         state = State.STARTUP

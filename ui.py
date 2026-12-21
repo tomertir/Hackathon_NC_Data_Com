@@ -10,9 +10,8 @@ import sys
 import textwrap
 import time
 
-# --------------------------------------------------------------------------- #
-# Configuration                                                               #
-# --------------------------------------------------------------------------- #
+
+# Configuration #
 USE_COLOR = sys.stdout.isatty() and "NO_COLOR" not in os.environ
 ANIMATE = sys.stdout.isatty()          # no typewriter effect when output goes to a file
 TYPEWRITER_DELAY_SEC = 0.015
@@ -23,13 +22,21 @@ RESET, BOLD, DIM = "\033[0m", "\033[1m", "\033[2m"
 RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN = (f"\033[{code}m" for code in range(31, 37))
 
 OVERSEER_EYE = r"""
-             .-~~~~~~~~~~~~~-.
-         .-~    _.-'''''-._    ~-.
-       .~     .'   .---.   '.     ~.
-      (      /    ( (O) )    \      )
-       '.     '.   '---'   .'     .'
-         '-.    '-._____.-'    .-'
-             '-..__________..-'
+                               .  :  .
+             ((    \ | /    ))
+            (((      \|/      )))
+                     |
+          .----------+----------.
+         /  .-------------------.  \
+        |   |   ___       ___   |   |
+        |   |  (@_@)     (@_@)  |   |
+        |   |         ^         |   |
+        |   |   [=|=|=|=|=|=]   |   |
+         \  '-------------------'  /
+          '-.__________________.-'
+           _|_|_    .------.   _|_|_
+          [_____]   | 0xAB |  [_____]
+                    '------'
 """
 
 
