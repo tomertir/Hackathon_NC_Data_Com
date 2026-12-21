@@ -12,7 +12,6 @@ import time
 import urllib.parse
 from collections import deque
 from pathlib import Path
-
 import protocol
 import ui
 from overseer_client import OverseerClient, OverseerError
@@ -227,7 +226,163 @@ class Matchmaker:
             for me, rival in sides:
                 if not me.done.is_set():
                     me.deliver(protocol.RESULT_UNAVAILABLE, rival.name, "Internal Depot error.")
+# =========================================================================== #
+# The Depot server                                                            #
+# =========================================================================== #
+class Depot:
+    def __init__(self, name: str, tcp_port: int, overseer_url: str,
+                 rival_wait_sec: float, broadcast_address: str):
+        self.name = name
+        self._broadcast_address = broadcast_address
+        parsed = urllib.parse.urlparse(overseer_url)
+        self._overseer_address = (parsed.hostname, parsed.port or DEFAULT_HTTP_PORT)
+        self._overseer = OverseerClient(overseer_url)
+        self._stats = DepotStats()
+        self._matchmaker = Matchmaker(self._overseer, self._stats, rival_wait_sec, load_fake_petition())
+        self._slots = threading.Semaphore(MAX_ACTIVE_TERMINALS)
+        self._stop = threading.Event()
+        self._server = self._open_tcp_server(tcp_port)
+        self.tcp_port = self._server.getsockname()[1]   # the real port if we asked for 0
 
+    @staticmethod
+    def _open_tcp_server(port: int) -> socket.socket:
+        server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # quick restart
+            server.bind(("", port))
+            server.listen(LISTEN_BACKLOG)
+        except OSError:
+            server.close()
+            raise
+        return server
+
+    def local_ip(self) -> str:
+        """
+        The IP address Terminals will see. connect() on a UDP socket sends nothing;
+        it only asks the kernel which interface routes towards the Overseer.
+        """
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.connect(self._overseer_address)
+                return probe.getsockname()[0]
+        except OSError:
+            return FALLBACK_LOCAL_IP
+
+    # ---- thread 1: offers ------------------------------------------------- #
+    def _broadcast_offers(self) -> None:
+        offer = protocol.encode_offer(self.tcp_port, self.name)
+        target = (self._broadcast_address, protocol.OFFER_UDP_PORT)
+        failing = False
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            while not self._stop.is_set():
+                try:
+                    udp.sendto(offer, target)
+                    if failing:
+                        log.info("Offers are going out again")
+                    failing = False
+                except OSError as err:
+                    if not failing:                 # log once, not once per second
+                        log.error("Cannot send offers: %s", err)
+                    failing = True
+                self._stop.wait(OFFER_INTERVAL_SEC)  # sleeps - no busy-waiting
+
+    # ---- one thread per Terminal ----------------------------------------- #
+    def _handle_terminal(self, conn: socket.socket, address) -> None:
+        try:
+            with conn:
+                conn.settimeout(PETITION_READ_TIMEOUT_SEC)
+                try:
+                    citizen, text = protocol.read_petition(conn)
+                except (protocol.ProtocolError, OSError) as err:  # OSError covers timeout/reset
+                    log.warning("Dropped petition from %s:%d - %s", address[0], address[1], err)
+                    self._stats.count("bad_petitions")
+                    return
+                citizen = citizen or DEFAULT_CITIZEN_NAME
+                log.info("Petition from %r at %s: %s", citizen, address[0], preview(text))
+
+                me = Petitioner(citizen, text, conn, address)
+                self._matchmaker.submit(me)          # blocks this thread only
+                if me.result is None:                # Terminal left before the verdict
+                    return
+
+                conn.settimeout(VERDICT_SEND_TIMEOUT_SEC)
+                try:
+                    conn.sendall(protocol.encode_verdict(*me.result))
+                except OSError as err:
+                    log.warning("Could not deliver verdict to %r: %s", citizen, err)
+                    return
+                self._stats.count("terminals_served")
+                log.info("Verdict sent to %r: %s", citizen, protocol.RESULT_NAMES[me.result[0]])
+        finally:
+            self._slots.release()
+
+    # ---- main thread: accept loop ---------------------------------------- #
+    def serve_forever(self) -> None:
+        ui.success(f"Depot started, listening on IP address {self.local_ip()} (TCP port {self.tcp_port})")
+        if self._overseer.is_online():
+            ui.success("The Overseer is online")
+        else:
+            ui.warn("The Overseer is not answering /health yet - will retry per petition")
+        threading.Thread(target=self._broadcast_offers, name="offers", daemon=True).start()
+
+        try:
+            while True:
+                try:
+                    conn, address = self._server.accept()
+                except OSError as err:               # e.g. too many open files
+                    log.error("accept() failed: %s", err)
+                    self._stop.wait(ACCEPT_ERROR_PAUSE_SEC)
+                    continue
+                if not self._slots.acquire(blocking=False):
+                    log.warning("Too many Terminals - refusing %s", address[0])
+                    conn.close()
+                    continue
+                threading.Thread(target=self._handle_terminal, args=(conn, address),
+                                 name=f"term-{address[0]}:{address[1]}", daemon=True).start()
+        finally:
+            self._stop.set()
+            self._server.close()
+
+    def print_dashboard(self) -> None:
+        ui.box(f"DEPOT {self.name} - DASHBOARD", self._stats.summary_lines(), ui.CYAN)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Ration Depot (server)")
+    parser.add_argument("--name", default=DEFAULT_DEPOT_NAME, help="Depot name sent in offers")
+    parser.add_argument("--port", type=int, default=DEFAULT_TCP_PORT, help="TCP port (0 = any)")
+    parser.add_argument("--overseer", default=DEFAULT_OVERSEER_URL, help="Overseer base URL")
+    parser.add_argument("--rival-wait", type=float, default=MIN_RIVAL_WAIT_SEC,
+                        help=f"seconds to wait for a rival (>= {MIN_RIVAL_WAIT_SEC:.0f})")
+    parser.add_argument("--broadcast", default=BROADCAST_ADDRESS, help="broadcast address for offers")
+    parser.add_argument("--verbose", action="store_true", help="debug logging")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO,
+                        format=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
+    ui.banner(f"DEPOT {args.name}")
+    rival_wait = args.rival_wait
+    if rival_wait < MIN_RIVAL_WAIT_SEC:
+        ui.warn(f"--rival-wait must be at least {MIN_RIVAL_WAIT_SEC:.0f}s - using the minimum")
+        rival_wait = MIN_RIVAL_WAIT_SEC
+
+    try:
+        depot = Depot(args.name, args.port, args.overseer, rival_wait, args.broadcast)
+    except OSError as err:
+        ui.error(f"Cannot open TCP port {args.port}: {err}")
+        return 1
+    try:
+        depot.serve_forever()
+    except KeyboardInterrupt:
+        print()
+        ui.info("Depot stopped by the operator.")
+    finally:
+        depot.print_dashboard()
+    return 0
 
 
 if __name__ == "__main__":

@@ -1,23 +1,6 @@
-"""
-protocol.py - The wire protocol shared by every Terminal and every Depot.
-
-Three packet types travel on the network (all numbers big-endian, all text UTF-8):
-
-    Offer     Depot -> Terminal   UDP broadcast to port 13137, once a second
-    Petition  Terminal -> Depot   TCP
-    Verdict   Depot -> Terminal   TCP
-
-Every packet starts with the magic cookie 0xabcddcba; a packet without it is rejected.
-
-This module only turns Python values into bytes and back. It never prints anything,
-so both the Depot and the Terminal use it without mixing network code and UI code.
-"""
 
 import struct
 
-# --------------------------------------------------------------------------- #
-# Protocol constants - defined once, used everywhere                          #
-# --------------------------------------------------------------------------- #
 MAGIC_COOKIE = 0xABCDDCBA
 
 MSG_TYPE_OFFER = 0x2
@@ -33,11 +16,11 @@ RESULT_NAMES = {
     RESULT_UNAVAILABLE: "OVERSEER UNAVAILABLE",
 }
 
-OFFER_UDP_PORT = 13137          # hard-coded by the specification
-NAME_FIELD_SIZE = 32            # citizen / depot / rival names are fixed 32-byte fields
+OFFER_UDP_PORT = 13137
+NAME_FIELD_SIZE = 32
 MIN_PETITION_BYTES = 1
 MAX_PETITION_BYTES = 1024
-MAX_RATIONALE_BYTES = 0xFFFF    # the rationale length field is only 2 bytes
+MAX_RATIONALE_BYTES = 0xFFFF
 TEXT_ENCODING = "utf-8"
 
 # struct formats. "!" = network byte order (big-endian) with no padding.
@@ -55,9 +38,8 @@ class ProtocolError(Exception):
     """The bytes we received do not follow the protocol (cookie, type, length...)."""
 
 
-# --------------------------------------------------------------------------- #
-# Text helpers                                                                #
-# --------------------------------------------------------------------------- #
+
+# Text helpers #
 def truncate_utf8(text: str, max_bytes: int) -> bytes:
     """Encode text as UTF-8 and cut it to max_bytes without splitting a character."""
     raw = text.encode(TEXT_ENCODING)
@@ -105,9 +87,9 @@ def recv_exact(sock, num_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
-# --------------------------------------------------------------------------- #
-# Offer (UDP, Depot -> Terminal)                                              #
-# --------------------------------------------------------------------------- #
+
+# Offer (UDP, Depot -> Terminal)#
+
 def encode_offer(tcp_port: int, depot_name: str) -> bytes:
     return struct.pack(OFFER_FORMAT, MAGIC_COOKIE, MSG_TYPE_OFFER, tcp_port,
                        encode_name(depot_name))
@@ -124,9 +106,9 @@ def decode_offer(data: bytes):
     return tcp_port, decode_name(raw_name)
 
 
-# --------------------------------------------------------------------------- #
-# Petition (TCP, Terminal -> Depot)                                           #
-# --------------------------------------------------------------------------- #
+
+# Petition (TCP, Terminal -> Depot) #
+
 def encode_petition(citizen_name: str, text: str) -> bytes:
     body = text.encode(TEXT_ENCODING)
     if not MIN_PETITION_BYTES <= len(body) <= MAX_PETITION_BYTES:
@@ -148,9 +130,7 @@ def read_petition(sock):
     return decode_name(raw_name), text
 
 
-# --------------------------------------------------------------------------- #
-# Verdict (TCP, Depot -> Terminal)                                            #
-# --------------------------------------------------------------------------- #
+# Verdict (TCP, Depot -> Terminal) #
 def encode_verdict(result: int, rival_name: str, rationale: str) -> bytes:
     if result not in RESULT_NAMES:
         raise ValueError(f"invalid result code 0x{result:x}")
