@@ -1,9 +1,3 @@
-"""
-ui.py - Everything a human sees: colors, boxes, the Overseer's eye, typewriter text.
-
-No sockets here. The Terminal and the Depot call these functions to talk to people,
-which keeps network code isolated from user-interface code.
-"""
 
 import os
 import sys

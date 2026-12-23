@@ -17,7 +17,7 @@ import ui
 from overseer_client import OverseerClient, OverseerError
 
 DEFAULT_DEPOT_NAME = "TheHungerPackets"
-DEFAULT_TCP_PORT = 0                  # 0 = the OS picks a free port; it travels in the offer
+DEFAULT_TCP_PORT = 0                  # 0 = the OS picks a free port
 DEFAULT_OVERSEER_URL = "http://172.30.0.1:8000"
 BROADCAST_ADDRESS = "<broadcast>"     # Python's name for 255.255.255.255
 OFFER_INTERVAL_SEC = 1.0
@@ -226,9 +226,8 @@ class Matchmaker:
             for me, rival in sides:
                 if not me.done.is_set():
                     me.deliver(protocol.RESULT_UNAVAILABLE, rival.name, "Internal Depot error.")
-# =========================================================================== #
-# The Depot server                                                            #
-# =========================================================================== #
+
+# The Depot server #
 class Depot:
     def __init__(self, name: str, tcp_port: int, overseer_url: str,
                  rival_wait_sec: float, broadcast_address: str):
@@ -268,7 +267,7 @@ class Depot:
         except OSError:
             return FALLBACK_LOCAL_IP
 
-    # ---- thread 1: offers ------------------------------------------------- #
+    # thread 1: offers #
     def _broadcast_offers(self) -> None:
         offer = protocol.encode_offer(self.tcp_port, self.name)
         target = (self._broadcast_address, protocol.OFFER_UDP_PORT)
@@ -287,7 +286,7 @@ class Depot:
                     failing = True
                 self._stop.wait(OFFER_INTERVAL_SEC)  # sleeps - no busy-waiting
 
-    # ---- one thread per Terminal ----------------------------------------- #
+    #  one thread per Terminal #
     def _handle_terminal(self, conn: socket.socket, address) -> None:
         try:
             with conn:
@@ -317,7 +316,7 @@ class Depot:
         finally:
             self._slots.release()
 
-    # ---- main thread: accept loop ---------------------------------------- #
+    #  main thread: accept loop  #
     def serve_forever(self) -> None:
         ui.success(f"Depot started, listening on IP address {self.local_ip()} (TCP port {self.tcp_port})")
         if self._overseer.is_online():

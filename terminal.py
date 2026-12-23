@@ -13,11 +13,11 @@ import ui
 
 # Configuration  #
 OFFER_RECV_BUFFER = 2048
-LISTEN_TICK_SEC = 1.0              # recvfrom() timeout, so we can show progress
+LISTEN_TICK_SEC = 1.0
 LISTEN_STATUS_EVERY_SEC = 5.0
 TCP_CONNECT_TIMEOUT_SEC = 5.0
-VERDICT_TIMEOUT_SEC = 300.0        # rival wait (>= 30s) + slow Overseer + its retries
-BAD_DEPOT_COOLDOWN_SEC = 15.0      # ignore a Depot that just failed us for a while
+VERDICT_TIMEOUT_SEC = 300.0
+BAD_DEPOT_COOLDOWN_SEC = 15.0
 VERDICT_SUSPENSE_SEC = 1.5
 HISTORY_PREVIEW_CHARS = 45
 

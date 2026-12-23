@@ -108,7 +108,6 @@ def decode_offer(data: bytes):
 
 
 # Petition (TCP, Terminal -> Depot) #
-
 def encode_petition(citizen_name: str, text: str) -> bytes:
     body = text.encode(TEXT_ENCODING)
     if not MIN_PETITION_BYTES <= len(body) <= MAX_PETITION_BYTES:
